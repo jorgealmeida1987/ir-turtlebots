@@ -108,6 +108,8 @@ sudo certbot --nginx -d tb.lexicode-consulting.pt
    CA HARICA): `ssh -t <robô> "bash /tmp/tb4_agent/eduroam-setup.sh '$(date -u +%Y-%m-%dT%H:%M:%SZ)'"`.
    O Pi não tem RTC, por isso o script acerta a hora antes de autenticar. Depois de várias falhas o
    NetworkManager desiste: `sudo nmcli con up eduroam`.
+   **Robô novo, tudo de uma vez** (hora, `sudo -n nmcli`, SSH com password só por cabo, eduroam e
+   `fake-hwclock` para a hora sobreviver a reboots): `robot/root-setup.sh` — instruções no topo do ficheiro.
 2. **Agente** como serviço systemd (precisa de sudo):
    `scp -r robot <robô>:/tmp/tb4_agent && ssh -t <robô> 'bash /tmp/tb4_agent/install.sh robot1'`,
    e depois preencher `AGENT_TOKEN` em `/etc/tb4_agent.env`.
