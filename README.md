@@ -110,6 +110,8 @@ sudo certbot --nginx -d tb.lexicode-consulting.pt
    NetworkManager desiste: `sudo nmcli con up eduroam`.
    **Robô novo, tudo de uma vez** (hora, `sudo -n nmcli`, SSH com password só por cabo, eduroam e
    `fake-hwclock` para a hora sobreviver a reboots): `robot/root-setup.sh` — instruções no topo do ficheiro.
+   **Câmara OAK-D desligada** (gasta bateria e ~1 core; hoje só no robot4): `robot/camera_off.sh` em
+   `~/tb4_agent/` com `@reboot` no crontab do `ubuntu` — para a câmara e termina o `oakd_container`.
 2. **Agente** como serviço systemd (precisa de sudo):
    `scp -r robot <robô>:/tmp/tb4_agent && ssh -t <robô> 'bash /tmp/tb4_agent/install.sh robot1'`,
    e depois preencher `AGENT_TOKEN` em `/etc/tb4_agent.env`.
