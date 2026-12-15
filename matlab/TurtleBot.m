@@ -117,9 +117,9 @@ classdef TurtleBot < handle
                 topic (1,1) string = "oakd/stereo/image_raw"
             end
             try
-                m = obj.read(topic, true);
+                m = obj.readPatient(topic, true);
                 if isempty(obj.CamInfo)
-                    obj.CamInfo = obj.read(fileparts(topic) + "/camera_info");
+                    obj.CamInfo = obj.readPatient(fileparts(topic) + "/camera_info", false);
                 end
             catch ME
                 throwAsCaller(ME);
@@ -188,6 +188,19 @@ classdef TurtleBot < handle
     end
 
     methods (Access = private)
+        function data = readPatient(obj, topic, onlyNew)
+            % read() com mais paciência no 1.º pedido: o robô só começa a enviar um tópico (p. ex. a
+            % câmara) quando alguém o pede, e a 1.ª mensagem pode demorar mais do que os 2 s de um pedido.
+            for k = 1:3
+                try
+                    data = obj.read(topic, onlyNew);
+                    return
+                catch ME
+                    if ME.identifier ~= "TurtleBot:noData" || k == 3, rethrow(ME); end
+                end
+            end
+        end
+
         function r = post(obj, what, body, retry)
             url = obj.BaseUrl + "/api/" + obj.Robot + "/" + what;
             txt = obj.call(@() webwrite(url, obj.withSession(body), obj.WriteOpts), what, retry);
