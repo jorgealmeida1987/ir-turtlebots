@@ -503,19 +503,40 @@ class Link:
         threading.Thread(target=main, daemon=True, name="relay-link").start()
 
 
-def watch_clock_jumps(node: Agent, limit_s: float = 30.0) -> None:
-    """O Pi não tem RTC: arranca com a hora do fake-hwclock e o chrony salta-a (horas ou semanas) quando
-    há rede. Depois do salto, o DDS deste processo deixa de receber mensagens (~20 s, lease dos
-    participantes) embora timers e comandos continuem — o relay fica "sem dados". Sair e deixar o
-    run_agent_user.sh / systemd relançar o agente, já com a hora certa."""
+BRINGUP_PID_FILE = "/tmp/turtlebot4.pid"           # escrito pelo turtlebot4-start (turtlebot4.service)
+
+
+def _read_bringup_pid() -> str:
+    try:
+        with open(BRINGUP_PID_FILE) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def watch_restart_triggers(node: Agent, limit_s: float = 30.0) -> None:
+    """Casos em que o DDS deste processo deixa de receber mensagens (timers e comandos continuam e o relay
+    fica "sem dados"), resolvidos saindo e deixando o run_agent_user.sh / systemd relançar o agente:
+    - salto do relógio: o Pi não tem RTC, arranca com a hora do fake-hwclock e o chrony salta-a (horas ou
+      semanas) quando há rede; ~20 s depois deixam de chegar mensagens;
+    - reinício do bringup do ROS (turtlebot4.service), p. ex. pelo needrestart depois das atualizações
+      automáticas: os publishers novos não voltam a chegar a este processo."""
     base = time.time() - time.monotonic()
+    bringup = _read_bringup_pid()
     while True:
         time.sleep(5)
+        why = ""
         jump = (time.time() - time.monotonic()) - base
         if abs(jump) > limit_s:
-            log(f"relógio saltou {jump:+.0f} s; a reiniciar o agente")
+            why = f"relógio saltou {jump:+.0f} s"
+        pid = _read_bringup_pid()
+        if pid and bringup and pid != bringup:
+            why = f"bringup do ROS reiniciou (pid {bringup} -> {pid})"
+        bringup = bringup or pid                    # 1.º pid visto (o agente pode arrancar antes do ROS)
+        if why:
+            log(f"{why}; a reiniciar o agente")
             try:
-                node.stop("salto do relógio")
+                node.stop(why)
             except Exception:
                 pass
             os._exit(3)
@@ -527,7 +548,7 @@ def main():
     node = Agent(link.outbox)
     link.node = node
     link.start()
-    threading.Thread(target=watch_clock_jumps, args=(node,), daemon=True, name="clock-jump").start()
+    threading.Thread(target=watch_restart_triggers, args=(node,), daemon=True, name="restart-watch").start()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
