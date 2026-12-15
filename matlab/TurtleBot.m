@@ -6,6 +6,8 @@ classdef TurtleBot < handle
     %
     %   s = tb.scan();          % próximo scan LiDAR: s.ranges, s.angles (como no tcpclient antigo)
     %   o = tb.read("odom");    % qualquer outro tópico do robô (odom, battery_state, imu, ...)
+    %   [Z, c] = tb.depth();    % profundidade (m) da câmara OAK-D, NaN = sem medida (só robot1)
+    %   P = tb.pointcloud();    % a mesma imagem como pontos 3D: N x 3 (x, y, z) em m
     %   tb.cmd(0.1, 0.0);       % velocidade linear (m/s) e angular (rad/s)
     %   tb.stop();
     %   st = tb.status();       % quem está ligado / quem controla
@@ -27,6 +29,7 @@ classdef TurtleBot < handle
         Key string
         ReadOpts
         WriteOpts
+        CamInfo = []            % camera_info da profundidade (lido uma vez)
     end
 
     methods
@@ -101,6 +104,56 @@ classdef TurtleBot < handle
             end
             data = jsondecode(txt);
             if onlyNew && isfield(data, "seq"), obj.LastSeq = data.seq; end
+        end
+
+        function [Z, cam] = depth(obj, topic)
+            % Próxima imagem de profundidade (diferente da anterior; ~2 por segundo).
+            %   Z   - matriz H x W em metros (linha 1 = topo da imagem); NaN = sem medida
+            %   cam - parâmetros da câmara à escala de Z: fx, fy, cx, cy (píxeis, a contar de 0),
+            %         stamp (s) e frame (referencial ótico: x direita, y baixo, z em frente)
+            % A câmara desliga-se com o robô na base.
+            arguments
+                obj
+                topic (1,1) string = "oakd/stereo/image_raw"
+            end
+            try
+                m = obj.read(topic, true);
+                if isempty(obj.CamInfo)
+                    obj.CamInfo = obj.read(fileparts(topic) + "/camera_info");
+                end
+            catch ME
+                throwAsCaller(ME);
+            end
+            raw = matlab.net.base64decode(string(m.data_b64));
+            switch m.encoding
+                case {"16UC1", "mono16"}            % milímetros
+                    Z = double(typecast(raw, 'uint16')) / 1000;
+                case "32FC1"                        % metros
+                    Z = double(typecast(raw, 'single'));
+                otherwise
+                    error("TurtleBot:encoding", "'%s' não é uma imagem de profundidade (%s).", topic, m.encoding);
+            end
+            Z = reshape(Z, m.width, m.height)';     % a imagem vem linha a linha
+            Z(Z <= 0 | ~isfinite(Z)) = NaN;
+            K = obj.CamInfo.k;
+            s = double(m.width) / double(obj.CamInfo.width);   % a imagem vem reduzida
+            cam = struct("fx", K(1) * s, "fy", K(5) * s, "cx", K(3) * s, "cy", K(6) * s, ...
+                         "stamp", m.stamp, "frame", string(m.header.frame_id));
+        end
+
+        function [P, cam] = pointcloud(obj, varargin)
+            % Próxima imagem de profundidade como pontos 3D: P é N x 3 (x, y, z) em metros, no
+            % referencial ótico da câmara (x direita, y baixo, z em frente). Só pontos com medida.
+            %   pcshow(P)   % (Computer Vision Toolbox)  ou  plot3(P(:,1), P(:,2), P(:,3), ".")
+            try
+                [Z, cam] = obj.depth(varargin{:});
+            catch ME
+                throwAsCaller(ME);
+            end
+            [u, v] = meshgrid(0:size(Z, 2) - 1, 0:size(Z, 1) - 1);
+            ok = ~isnan(Z);
+            z = Z(ok);
+            P = [(u(ok) - cam.cx) .* z / cam.fx, (v(ok) - cam.cy) .* z / cam.fy, z];
         end
 
         function cmd(obj, v, w)
@@ -182,6 +235,8 @@ classdef TurtleBot < handle
                     id = "noData"; msg = sprintf("O %s ainda não enviou dados de '%s'.", r, what);
                     if what == "scan"
                         msg = msg + " O LiDAR só roda com o robô fora da base.";
+                    elseif startsWith(what, "oakd")
+                        msg = msg + " A câmara desliga-se com o robô na base (profundidade só no robot1).";
                     end
                 otherwise
                     E = ME;

@@ -1,0 +1,27 @@
+# OAK-D só com profundidade (sem RGB), lançada pelo camera_depth.sh em vez da câmara do bringup.
+# Resolução e fps baixos: chega para os alunos e poupa o Pi, a bateria e a rede.
+/oakd:
+  ros__parameters:
+    camera:
+      i_enable_imu: false
+      i_enable_ir: false                # o projetor IR faz cair a câmara no TB4 (alimentação); o bringup também o desliga
+      i_floodlight_brightness: 0
+      i_laser_dot_brightness: 100
+      i_nn_type: none
+      i_pipeline_type: Depth
+      i_usb_speed: SUPER_PLUS
+    left:
+      i_resolution: '400P'
+      i_fps: 10.0
+    right:
+      i_resolution: '400P'
+      i_fps: 10.0
+    stereo:
+      i_align_depth: false
+      i_width: 640                      # = 400P; sem isto o camera_info sai para 1280x720
+      i_height: 400
+      i_lr_check: true
+      i_subpixel: false
+      i_low_bandwidth: false            # true = profundidade comprimida com perdas
+      i_publish_topic: true
+    use_sim_time: false

@@ -34,7 +34,12 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rosidl_runtime_py.convert import message_to_ordereddict
 from rosidl_runtime_py.utilities import get_message
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import Image, LaserScan
+
+try:                                    # vem com o ROS (rclpy/sensor_msgs_py); só serve para reduzir imagens
+    import numpy as np
+except ImportError:
+    np = None
 
 # --------------------------------------------------------------------------- configuração
 ROBOT = os.environ.get("ROBOT_NAME", "robot1")
@@ -46,6 +51,8 @@ MAX_V = float(os.environ.get("MAX_V", "0.3"))           # m/s   (Create3 ~0.306)
 MAX_W = float(os.environ.get("MAX_W", "1.9"))           # rad/s
 TOPIC_MAX_HZ = float(os.environ.get("TOPIC_MAX_HZ", "10"))
 SCAN_MAX_HZ = float(os.environ.get("SCAN_MAX_HZ", "20"))
+IMAGE_MAX_HZ = float(os.environ.get("IMAGE_MAX_HZ", "2"))
+IMAGE_MAX_W = int(os.environ.get("IMAGE_MAX_W", "320"))   # imagens reduzidas (1 em cada k píxeis) até esta largura
 STAMPED = os.environ.get("CMD_VEL_STAMPED", "1") == "1"
 BLOCKED = {t for t in os.environ.get("BLOCKED_TOPICS", "cmd_vel,cmd_vel_unstamped,robot_description").split(",") if t}
 MAX_MSG_BYTES = int(os.environ.get("MAX_MSG_BYTES", str(1024 * 1024)))
@@ -178,8 +185,31 @@ def _jsonable(o):
     return str(o)
 
 
+def encode_image(topic: str, msg: Image) -> dict:
+    """sensor_msgs/Image com os píxeis em base64 (em JSON normal seriam ~4 bytes por byte), reduzida para
+    ≤ IMAGE_MAX_W de largura tirando 1 em cada k píxeis (sem médias: na profundidade não mistura bordos)."""
+    w, h, step = msg.width, msg.height, msg.step
+    k = max(1, math.ceil(w / IMAGE_MAX_W)) if IMAGE_MAX_W > 0 and w else 1
+    if k > 1 and np is not None and h * step <= len(msg.data) and step >= w:
+        bpp = step // w
+        a = np.frombuffer(msg.data, dtype=np.uint8, count=h * step).reshape(h, step)[:, :w * bpp]
+        a = a.reshape(h, w, bpp)[::k, ::k]
+        h, w, step = a.shape[0], a.shape[1], a.shape[1] * bpp
+        raw = a.tobytes()
+    else:
+        k, raw = 1, bytes(msg.data)
+    st = msg.header.stamp
+    return {"topic": topic,
+            "header": {"stamp": {"sec": st.sec, "nanosec": st.nanosec}, "frame_id": msg.header.frame_id},
+            "stamp": st.sec + st.nanosec * 1e-9,
+            "height": h, "width": w, "encoding": msg.encoding, "is_bigendian": msg.is_bigendian,
+            "step": step, "decimation": k, "data_b64": base64.b64encode(raw).decode()}
+
+
 def encode(topic: str, msg) -> str:
-    if isinstance(msg, LaserScan):
+    if isinstance(msg, Image):
+        d = encode_image(topic, msg)
+    elif isinstance(msg, LaserScan):
         # formato antigo (stamp/ranges/angles) + metadados; 3 casas decimais = mm
         n = len(msg.ranges)
         d = {"topic": topic,
@@ -243,7 +273,7 @@ class Agent(Node):
             log(f"subscrevi {full} [{types[full][0]}]")
 
     def on_msg(self, topic: str, msg) -> None:
-        hz = SCAN_MAX_HZ if isinstance(msg, LaserScan) else TOPIC_MAX_HZ
+        hz = SCAN_MAX_HZ if isinstance(msg, LaserScan) else IMAGE_MAX_HZ if isinstance(msg, Image) else TOPIC_MAX_HZ
         t = time.monotonic()
         if hz > 0 and t - self.last_sent.get(topic, 0.0) < 1.0 / hz:
             return

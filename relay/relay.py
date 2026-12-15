@@ -563,7 +563,7 @@ def make_app() -> web.Application:
         web.post("/api/{robot}/connect", connect),
         web.post("/api/{robot}/disconnect", disconnect),
         web.post("/api/{robot}/cmd", cmd),
-        web.get("/api/{robot}/{topic}", topic),
+        web.get("/api/{robot}/{topic:.+}", topic),        # tópicos com "/" (oakd/stereo/image_raw)
     ])
     return app
 
