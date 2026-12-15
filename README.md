@@ -106,7 +106,11 @@ sudo certbot --nginx -d tb.lexicode-consulting.pt
 
 1. **eduroam** (UA: PEAP/MSCHAPv2, sem identidade anónima, servidores `celeborn.ua.pt;galadriel.ua.pt`,
    CA HARICA): `ssh -t <robô> "bash /tmp/tb4_agent/eduroam-setup.sh '$(date -u +%Y-%m-%dT%H:%M:%SZ)'"`.
-   O Pi não tem RTC, por isso o script acerta a hora antes de autenticar. Depois de várias falhas o
+   O Pi não tem RTC, por isso o script acerta a hora antes de autenticar e a ligação ignora as datas do
+   certificado RADIUS (`802-1x.phase1-auth-flags tls-disable-time-checks`; CA e nome continuam a ser
+   verificados) — senão, após semanas desligado e uma renovação do certificado da UA, o robô não volta
+   a entrar. Robô já configurado: `sudo nmcli con modify eduroam 802-1x.phase1-auth-flags tls-disable-time-checks`.
+   Depois de várias falhas o
    NetworkManager desiste: `sudo nmcli con up eduroam`.
    **Robô novo, tudo de uma vez** (hora, `sudo -n nmcli`, SSH com password só por cabo, eduroam e
    `fake-hwclock` para a hora sobreviver a reboots): `robot/root-setup.sh` — instruções no topo do ficheiro.

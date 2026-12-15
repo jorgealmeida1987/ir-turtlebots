@@ -27,6 +27,9 @@ read -rp "Certificado CA [/etc/ssl/certs/HARICA_TLS_RSA_Root_CA_2021.pem]: " CA_
 CA_CERT="${CA_CERT:-/etc/ssl/certs/HARICA_TLS_RSA_Root_CA_2021.pem}"
 IFS= read -rsp "Password: " PASS; echo          # IFS= mantém espaços no início/fim da password
 
+# tls-disable-time-checks: o Pi não tem RTC e, depois de semanas desligado, o fake-hwclock repõe uma data
+# antiga; se a UA renovou entretanto o certificado RADIUS, ele aparece "not yet valid" e o robô nunca entra
+# na rede para acertar a hora. Continua a exigir a CA e o domain-match; só as datas deixam de contar.
 sudo nmcli connection delete eduroam >/dev/null 2>&1 || true
 sudo nmcli connection add type wifi ifname wlan0 con-name eduroam ssid eduroam \
   wifi-sec.key-mgmt wpa-eap \
@@ -34,6 +37,7 @@ sudo nmcli connection add type wifi ifname wlan0 con-name eduroam ssid eduroam \
   802-1x.identity "$IDENTITY" 802-1x.anonymous-identity "$ANON_ID" \
   802-1x.ca-cert "$CA_CERT" 802-1x.domain-match "$DOMAIN" \
   802-1x.password "$PASS" \
+  802-1x.phase1-auth-flags tls-disable-time-checks \
   connection.autoconnect yes connection.autoconnect-priority 10 ipv4.method auto
 unset PASS
 
