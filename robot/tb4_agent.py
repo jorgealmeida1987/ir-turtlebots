@@ -503,12 +503,31 @@ class Link:
         threading.Thread(target=main, daemon=True, name="relay-link").start()
 
 
+def watch_clock_jumps(node: Agent, limit_s: float = 30.0) -> None:
+    """O Pi não tem RTC: arranca com a hora do fake-hwclock e o chrony salta-a (horas ou semanas) quando
+    há rede. Depois do salto, o DDS deste processo deixa de receber mensagens (~20 s, lease dos
+    participantes) embora timers e comandos continuem — o relay fica "sem dados". Sair e deixar o
+    run_agent_user.sh / systemd relançar o agente, já com a hora certa."""
+    base = time.time() - time.monotonic()
+    while True:
+        time.sleep(5)
+        jump = (time.time() - time.monotonic()) - base
+        if abs(jump) > limit_s:
+            log(f"relógio saltou {jump:+.0f} s; a reiniciar o agente")
+            try:
+                node.stop("salto do relógio")
+            except Exception:
+                pass
+            os._exit(3)
+
+
 def main():
     rclpy.init()
     link = Link()
     node = Agent(link.outbox)
     link.node = node
     link.start()
+    threading.Thread(target=watch_clock_jumps, args=(node,), daemon=True, name="clock-jump").start()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
