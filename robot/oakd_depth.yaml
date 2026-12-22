@@ -1,5 +1,6 @@
-# OAK-D só com profundidade (sem RGB), lançada pelo camera_depth.sh em vez da câmara do bringup.
+# OAK-D com cor e profundidade, lançada pelo camera_depth.sh em vez da câmara do bringup (essa só tem cor).
 # Resolução e fps baixos: chega para os alunos e poupa o Pi, a bateria e a rede.
+# Tópicos: oakd/rgb/image_raw (640x360) e oakd/stereo/image_raw (640x400, não alinhada com a cor).
 /oakd:
   ros__parameters:
     camera:
@@ -8,8 +9,19 @@
       i_floodlight_brightness: 0
       i_laser_dot_brightness: 100
       i_nn_type: none
-      i_pipeline_type: Depth
+      i_pipeline_type: RGBD
       i_usb_speed: SUPER_PLUS
+    rgb:
+      i_resolution: '1080P'
+      i_set_isp_scale: true             # o sensor reduz 1920x1080 para 1/3 = 640x360 (no Pi não custa nada)
+      i_isp_num: 1
+      i_isp_den: 3
+      i_width: 640
+      i_height: 360
+      i_fps: 10.0
+      i_enable_preview: false
+      i_low_bandwidth: false            # true = JPEG
+      i_publish_topic: true
     left:
       i_resolution: '400P'
       i_fps: 10.0

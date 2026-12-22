@@ -57,7 +57,7 @@ Para abrir a página na raiz do domínio, acrescentar ao bloco 443 do vhost `loc
 
 O scan mantém o formato antigo (`stamp`, `ranges`, `angles`) e acrescenta `topic` e `seq`.
 Qualquer tópico do namespace do robô pode ser pedido: `scan`, `odom`, `battery_state`, `imu`, `dock_status`,
-`oakd/stereo/image_raw`, … Imagens (`sensor_msgs/Image`) vêm com os píxeis em base64 (`data_b64`), reduzidas
+`oakd/stereo/image_raw`, `oakd/rgb/image_raw`, … Imagens (`sensor_msgs/Image`) vêm com os píxeis em base64 (`data_b64`), reduzidas
 a ≤ 320 px de largura (1 em cada `decimation` píxeis) e no máximo 2 por segundo (`IMAGE_MAX_W`, `IMAGE_MAX_HZ`).
 
 ## Deploy no servidor nomad
@@ -118,9 +118,9 @@ sudo certbot --nginx -d tb.lexicode-consulting.pt
    `fake-hwclock` para a hora sobreviver a reboots): `robot/root-setup.sh` — instruções no topo do ficheiro.
    **Câmara OAK-D desligada** (gasta bateria e ~1 core; hoje em nenhum robô): `robot/camera_off.sh` em
    `~/tb4_agent/` com `@reboot` no crontab do `ubuntu` — para a câmara e termina o `oakd_container`.
-   **Câmara com profundidade** (hoje no robot1 e no robot4): `robot/camera_depth.sh` + `robot/oakd_depth.yaml` em
-   `~/tb4_agent/`, com `@reboot` no crontab — troca a câmara do bringup (só RGB) por uma só de profundidade,
-   640×400 a 10 Hz, sem sudo. Como na original, o `turtlebot4_node` desliga-a com o robô na base.
+   **Câmara com cor e profundidade** (hoje no robot1 e no robot4): `robot/camera_depth.sh` + `robot/oakd_depth.yaml` em
+   `~/tb4_agent/`, com `@reboot` no crontab — troca a câmara do bringup (só cor, 250×250) por uma com cor
+   640×360 e profundidade 640×400, ambas a 10 Hz, sem sudo. Como na original, o `turtlebot4_node` desliga-a com o robô na base.
    O projetor IR fica desligado: com ele a OAK-D-PRO cai logo a seguir a arrancar.
 2. **Agente** como serviço systemd (precisa de sudo):
    `scp -r robot <robô>:/tmp/tb4_agent && ssh -t <robô> 'bash /tmp/tb4_agent/install.sh robot1'`,
@@ -172,6 +172,8 @@ Profundidade (robot1 e robot4, fora da base): `[Z, cam] = tb.depth()` dá uma ma
 medida) e `cam.fx/fy/cx/cy` à mesma escala; `P = tb.pointcloud()` dá os pontos N×3 no referencial ótico
 da câmara (x direita, y baixo, z em frente). Para juntar vistas (reconstrução 3D) usar a `odom` e a posição
 da câmara no robô, ou ICP (`pcregistericp`, Computer Vision Toolbox).
+Cor: `I = tb.rgb()` dá a imagem 180×320×3 (`uint8`, para `imshow`), da mesma câmara mas de outro sensor:
+não está alinhada píxel a píxel com a profundidade.
 
 ## Testes
 

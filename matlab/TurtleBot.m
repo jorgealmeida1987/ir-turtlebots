@@ -8,6 +8,7 @@ classdef TurtleBot < handle
     %   o = tb.read("odom");    % qualquer outro tópico do robô (odom, battery_state, imu, ...)
     %   [Z, c] = tb.depth();    % profundidade (m) da câmara OAK-D, NaN = sem medida (robot1, robot4)
     %   P = tb.pointcloud();    % a mesma imagem como pontos 3D: N x 3 (x, y, z) em m
+    %   I = tb.rgb();           % imagem a cores da mesma câmara: H x W x 3 uint8 (imshow(I))
     %   tb.cmd(0.1, 0.0);       % velocidade linear (m/s) e angular (rad/s)
     %   tb.stop();
     %   st = tb.status();       % quem está ligado / quem controla
@@ -29,7 +30,7 @@ classdef TurtleBot < handle
         Key string
         ReadOpts
         WriteOpts
-        CamInfo = []            % camera_info da profundidade (lido uma vez)
+        CamInfo = struct()      % camera_info de cada câmara (lido uma vez por tópico)
     end
 
     methods
@@ -118,9 +119,7 @@ classdef TurtleBot < handle
             end
             try
                 m = obj.readPatient(topic, true);
-                if isempty(obj.CamInfo)
-                    obj.CamInfo = obj.readPatient(fileparts(topic) + "/camera_info", false);
-                end
+                cam = obj.camParams(topic, m);
             catch ME
                 throwAsCaller(ME);
             end
@@ -135,10 +134,33 @@ classdef TurtleBot < handle
             end
             Z = reshape(Z, m.width, m.height)';     % a imagem vem linha a linha
             Z(Z <= 0 | ~isfinite(Z)) = NaN;
-            K = obj.CamInfo.k;
-            s = double(m.width) / double(obj.CamInfo.width);   % a imagem vem reduzida
-            cam = struct("fx", K(1) * s, "fy", K(5) * s, "cx", K(3) * s, "cy", K(6) * s, ...
-                         "stamp", m.stamp, "frame", string(m.header.frame_id));
+        end
+
+        function [I, cam] = rgb(obj, topic)
+            % Próxima imagem a cores (diferente da anterior; ~2 por segundo): I é H x W x 3 uint8,
+            % para imshow(I). cam como em depth(), à escala de I. Não está alinhada com depth():
+            % a cor e a profundidade vêm de sensores diferentes, lado a lado na câmara.
+            % A câmara desliga-se com o robô na base.
+            arguments
+                obj
+                topic (1,1) string = "oakd/rgb/image_raw"
+            end
+            try
+                m = obj.readPatient(topic, true);
+                cam = obj.camParams(topic, m);
+            catch ME
+                throwAsCaller(ME);
+            end
+            raw = matlab.net.base64decode(string(m.data_b64));
+            switch m.encoding
+                case {"bgr8", "rgb8"}
+                    I = permute(reshape(raw, 3, m.width, m.height), [3 2 1]);   % linha a linha, píxel a píxel
+                    if m.encoding == "bgr8", I = I(:, :, [3 2 1]); end
+                case "mono8"
+                    I = reshape(raw, m.width, m.height)';
+                otherwise
+                    error("TurtleBot:encoding", "'%s' não é uma imagem a cores (%s).", topic, m.encoding);
+            end
         end
 
         function [P, cam] = pointcloud(obj, varargin)
@@ -188,6 +210,19 @@ classdef TurtleBot < handle
     end
 
     methods (Access = private)
+        function cam = camParams(obj, topic, m)
+            % Parâmetros da câmara (do camera_info, lido uma vez) à escala da imagem m, que vem reduzida.
+            key = matlab.lang.makeValidName(topic);
+            if ~isfield(obj.CamInfo, key)
+                obj.CamInfo.(key) = obj.readPatient(fileparts(topic) + "/camera_info", false);
+            end
+            ci = obj.CamInfo.(key);
+            K = ci.k;
+            s = double(m.width) / double(ci.width);
+            cam = struct("fx", K(1) * s, "fy", K(5) * s, "cx", K(3) * s, "cy", K(6) * s, ...
+                         "stamp", m.stamp, "frame", string(m.header.frame_id));
+        end
+
         function data = readPatient(obj, topic, onlyNew)
             % read() com mais paciência no 1.º pedido: o robô só começa a enviar um tópico (p. ex. a
             % câmara) quando alguém o pede, e a 1.ª mensagem pode demorar mais do que os 2 s de um pedido.
