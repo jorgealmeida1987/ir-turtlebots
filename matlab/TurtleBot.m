@@ -6,7 +6,7 @@ classdef TurtleBot < handle
     %
     %   s = tb.scan();          % próximo scan LiDAR: s.ranges, s.angles (como no tcpclient antigo)
     %   o = tb.read("odom");    % qualquer outro tópico do robô (odom, battery_state, imu, ...)
-    %   [Z, c] = tb.depth();    % profundidade (m) da câmara OAK-D, NaN = sem medida (só robot1)
+    %   [Z, c] = tb.depth();    % profundidade (m) da câmara OAK-D, NaN = sem medida (robot1, robot4)
     %   P = tb.pointcloud();    % a mesma imagem como pontos 3D: N x 3 (x, y, z) em m
     %   tb.cmd(0.1, 0.0);       % velocidade linear (m/s) e angular (rad/s)
     %   tb.stop();
@@ -249,7 +249,7 @@ classdef TurtleBot < handle
                     if what == "scan"
                         msg = msg + " O LiDAR só roda com o robô fora da base.";
                     elseif startsWith(what, "oakd")
-                        msg = msg + " A câmara desliga-se com o robô na base (profundidade só no robot1).";
+                        msg = msg + " A câmara desliga-se com o robô na base (profundidade só no robot1 e no robot4).";
                     end
                 otherwise
                     E = ME;

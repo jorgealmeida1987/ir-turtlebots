@@ -116,9 +116,9 @@ sudo certbot --nginx -d tb.lexicode-consulting.pt
    NetworkManager desiste: `sudo nmcli con up eduroam`.
    **Robô novo, tudo de uma vez** (hora, `sudo -n nmcli`, SSH com password só por cabo, eduroam e
    `fake-hwclock` para a hora sobreviver a reboots): `robot/root-setup.sh` — instruções no topo do ficheiro.
-   **Câmara OAK-D desligada** (gasta bateria e ~1 core; hoje só no robot4): `robot/camera_off.sh` em
+   **Câmara OAK-D desligada** (gasta bateria e ~1 core; hoje em nenhum robô): `robot/camera_off.sh` em
    `~/tb4_agent/` com `@reboot` no crontab do `ubuntu` — para a câmara e termina o `oakd_container`.
-   **Câmara com profundidade** (hoje só no robot1): `robot/camera_depth.sh` + `robot/oakd_depth.yaml` em
+   **Câmara com profundidade** (hoje no robot1 e no robot4): `robot/camera_depth.sh` + `robot/oakd_depth.yaml` em
    `~/tb4_agent/`, com `@reboot` no crontab — troca a câmara do bringup (só RGB) por uma só de profundidade,
    640×400 a 10 Hz, sem sudo. Como na original, o `turtlebot4_node` desliga-a com o robô na base.
    O projetor IR fica desligado: com ele a OAK-D-PRO cai logo a seguir a arrancar.
@@ -168,7 +168,7 @@ end
 clear tb                                     % desliga; o robô para
 ```
 
-Profundidade (robot1, fora da base): `[Z, cam] = tb.depth()` dá uma matriz 200×320 em metros (NaN = sem
+Profundidade (robot1 e robot4, fora da base): `[Z, cam] = tb.depth()` dá uma matriz 200×320 em metros (NaN = sem
 medida) e `cam.fx/fy/cx/cy` à mesma escala; `P = tb.pointcloud()` dá os pontos N×3 no referencial ótico
 da câmara (x direita, y baixo, z em frente). Para juntar vistas (reconstrução 3D) usar a `odom` e a posição
 da câmara no robô, ou ICP (`pcregistericp`, Computer Vision Toolbox).
